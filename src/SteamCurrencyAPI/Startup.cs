@@ -54,6 +54,12 @@ API для получения курсов обмена валют Steam.
         services.AddHttpContextAccessor();
         services.AddMemoryCache();
 
+        services.AddHttpClient("SteamAPI", client =>
+        {
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(
+                "Mozilla/5.0 (compatible; SteamCurrencyAPI/1.0)");
+        });
+
         services.AddSingleton<ICurrencyDbContext, CurrencyDbContext>();
 
         services.AddScoped<ICurrencyGetValueService, CurrencyGetValueService>();
