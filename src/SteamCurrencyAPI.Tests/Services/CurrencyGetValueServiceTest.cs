@@ -1,6 +1,6 @@
 ﻿using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Moq.AutoMock;
-using SteamCurrencyAPI.DataWrapper;
 using SteamCurrencyAPI.Interfaces;
 using SteamCurrencyAPI.Services;
 using Xunit;
@@ -15,17 +15,23 @@ namespace SteamCurrencyAPI.Tests.Services
         public CurrencyGetValueServiceTest()
         {
             var builder = new ConfigurationBuilder()
-                .AddJsonFile("appsettings.Development.json", optional: false, reloadOnChange: true);
+                .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true);
 
             var config = builder.Build();
+
+            var services = new ServiceCollection();
+            services.AddHttpClient("SteamAPI", client =>
+            {
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(
+                    "Mozilla/5.0 (compatible; SteamCurrencyAPI/1.0)");
+            });
+            var serviceProvider = services.BuildServiceProvider();
 
             _Mocker = new AutoMocker();
 
             _Mocker.Use(config);
-
             _Mocker.Use<IConfiguration>(config);
-
-            _Mocker.Use<ICurrencyDbContext>(_Mocker.CreateInstance<CurrencyDbContext>());
+            _Mocker.Use(serviceProvider.GetRequiredService<IHttpClientFactory>());
 
             Sut = _Mocker.CreateInstance<CurrencyGetValueService>();
         }
@@ -35,7 +41,15 @@ namespace SteamCurrencyAPI.Tests.Services
         {
             var result = await Sut.GetSteamRate("USD");
 
-            Assert.True(result > 1);
+            Assert.Equal(1m, result);
+        }
+
+        [Fact]
+        public async Task GetSteamRate_RUB_ReturnsPositiveRate()
+        {
+            var result = await Sut.GetSteamRate("RUB");
+
+            Assert.True(result > 0);
         }
     }
 }

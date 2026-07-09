@@ -5,30 +5,23 @@ using System.Text.RegularExpressions;
 
 namespace SteamCurrencyAPI.Services;
 
-public class CurrencyGetValueService(IConfiguration configuration)
+public class CurrencyGetValueService(IConfiguration configuration, IHttpClientFactory httpClientFactory)
     : ICurrencyGetValueService
 {
-    private readonly string _steamApiUrl = configuration.GetValue<string>("SteamAPI:URL") 
+    private const string MarketHashName = "AK-47 | Redline (Field-Tested)";
+    private const string AppId = "730";
+
+    private readonly string _steamApiUrl = configuration.GetValue<string>("SteamAPI:URL")
         ?? throw new Exception("SteamApiUrl Not Found");
 
     public async Task<decimal> GetSteamRate(string currencyType)
     {
-        try
-        {
-            var value1 = ParseCurrency(await GetCurrency(currencyType));
+        var value1 = ParseCurrency(await GetCurrency(currencyType));
+        var value2 = ParseCurrency(await GetCurrency("USD"));
 
-            var value2 = ParseCurrency(await GetCurrency("USD"));
-
-            var value3 = decimal.Divide(value1, value2);
-
-            return (value3);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine(ex);
-            throw;
-        }
+        return decimal.Divide(value1, value2);
     }
+
     public decimal ParseCurrency(string input)
     {
         var match = Regex.Match(input, @"[\d\s,\.]+");
@@ -48,14 +41,11 @@ public class CurrencyGetValueService(IConfiguration configuration)
         }
         return decimal.Parse(numberStr, CultureInfo.InvariantCulture);
     }
+
     public async Task<string> GetCurrency(string currencyType)
     {
-        using var client = new HttpClient();
-
-        var link = _steamApiUrl
-            .Replace("{appId}", "730")
-            .Replace("{product}", "AK-47 | Redline (Field-Tested)")
-            .Replace("{currencyId}", GetCurrencyIdByCode(currencyType));
+        var client = httpClientFactory.CreateClient("SteamAPI");
+        var link = BuildSteamApiUrl(currencyType);
 
         var response = await client.GetAsync(link);
 
@@ -63,8 +53,25 @@ public class CurrencyGetValueService(IConfiguration configuration)
         string responseBody = await response.Content.ReadAsStringAsync();
         JObject json = JObject.Parse(responseBody);
 
-        return json["median_price"]?.ToString() ?? "Not found";
+        var success = json["success"]?.Value<bool>() ?? false;
+        if (!success)
+            throw new InvalidOperationException($"Steam API returned success=false for currency {currencyType}.");
+
+        var medianPrice = json["median_price"]?.ToString();
+        if (string.IsNullOrEmpty(medianPrice))
+            throw new InvalidOperationException($"Steam API did not return median_price for currency {currencyType}.");
+
+        return medianPrice;
     }
+
+    private string BuildSteamApiUrl(string currencyType)
+    {
+        return _steamApiUrl
+            .Replace("{appId}", AppId)
+            .Replace("{product}", Uri.EscapeDataString(MarketHashName))
+            .Replace("{currencyId}", GetCurrencyIdByCode(currencyType));
+    }
+
     public string GetCurrencyIdByCode(string code)
     {
         var keyValues = new Dictionary<string, int>() {
@@ -116,6 +123,9 @@ public class CurrencyGetValueService(IConfiguration configuration)
             { "HUF", 46 },
             { "RON", 47 }};
 
-        return $"{keyValues.GetValueOrDefault(code)}";
+        if (!keyValues.TryGetValue(code, out var currencyId))
+            throw new ArgumentException($"Unknown currency code: {code}");
+
+        return currencyId.ToString();
     }
 }

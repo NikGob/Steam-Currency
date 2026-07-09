@@ -11,13 +11,17 @@ public class CurrencyDbContext : ICurrencyDbContext
     //yes, chatgpt help me with this class(
     public CurrencyDbContext(IConfiguration configuration)
     {
-        var mongoDbSettings = configuration.GetSection("MongoDbSettings");
+        var mongoDbSettings = configuration.GetSection("MongoDB");
+        if (!mongoDbSettings.Exists())
+            mongoDbSettings = configuration.GetSection("MongoDbSettings");
 
-        var connectionString = mongoDbSettings["ConnectionString"] ?? throw new Exception("connectionString notFound");
-        var databaseName = mongoDbSettings["DatabaseName"] ?? throw new Exception("databaseName notFound");
+        var connectionString = mongoDbSettings["ConnectionString"]
+            ?? configuration["MONGO_CONNECTION_STRING"]
+            ?? throw new Exception("connectionString notFound");
+        var databaseName = mongoDbSettings["DatabaseName"]
+            ?? configuration["MONGO_DATABASE_NAME"]
+            ?? throw new Exception("databaseName notFound");
         var collectionName = mongoDbSettings["CollectionName"] ?? throw new Exception("collectionName notFound");
-
-        Console.WriteLine(connectionString);
 
         var client = new MongoClient(connectionString);
         var database = client.GetDatabase(databaseName);
