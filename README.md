@@ -1,4 +1,4 @@
-[israel](https://share.nikgob.com/westand-withisrael)
+![israel](https://share.nikgob.com/westand-withisrael)
 
 # 🏦 Steam Currency API
 
